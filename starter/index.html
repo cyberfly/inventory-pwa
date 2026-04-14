@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2196F3">
+    <meta name="description" content="Track your office inventory — works offline">
+
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icons/icon-192.png" type="image/png">
+
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Inventory">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+
+    <title>Office Inventory Manager</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!--
+    =====================================================
+    INSTALL BANNER
+    Hidden by default. Your JS will show it when the
+    browser fires the "beforeinstallprompt" event.
+    =====================================================
+    -->
+    <div id="install-banner" class="install-banner hidden">
+        <div class="install-banner-content">
+            <span class="banner-icon">📦</span>
+            <div class="banner-text">
+                <strong>Install App</strong>
+                <small>Add to home screen for quick offline access</small>
+            </div>
+        </div>
+        <div class="banner-actions">
+            <button id="install-btn" class="btn-install">Install</button>
+            <button id="dismiss-install-btn" class="btn-banner-close">✕</button>
+        </div>
+    </div>
+
+    <!--
+    =====================================================
+    NOTIFICATION PERMISSION BANNER
+    Hidden by default. Your JS shows this after 2 seconds
+    if the user hasn't granted notification permission yet.
+    =====================================================
+    -->
+    <div id="notify-banner" class="notify-banner hidden">
+        <span>🔔 Enable alerts for low stock notifications</span>
+        <button id="enable-notify-btn" class="btn-enable-notify">Enable</button>
+        <button id="dismiss-notify-btn" class="btn-banner-close">✕</button>
+    </div>
+
+    <!-- APP HEADER -->
+    <header class="app-header">
+        <h1>📦 Inventory</h1>
+        <button id="check-stock-btn" class="icon-btn" title="Check low stock">🔔</button>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+
+        <!-- Search & Filter -->
+        <div class="search-bar">
+            <input type="search" id="search-input" placeholder="🔍 Search items…" oninput="handleSearch()">
+            <select id="category-filter" onchange="handleSearch()">
+                <option value="">All</option>
+                <option value="Electronics">💻 Electronics</option>
+                <option value="Stationery">✏️ Stationery</option>
+                <option value="Furniture">🪑 Furniture</option>
+                <option value="Kitchen">☕ Kitchen</option>
+                <option value="Cleaning">🧹 Cleaning</option>
+                <option value="Other">📦 Other</option>
+            </select>
+        </div>
+
+        <!-- Stats Bar — filled by renderStats() in app.js -->
+        <div id="stats-bar" class="stats-bar"></div>
+
+        <!-- Item Cards — filled by renderItems() in app.js -->
+        <div id="items-container" class="items-grid" role="list"></div>
+
+        <!-- Empty state message -->
+        <div id="empty-state" class="empty-state hidden">
+            <p>📭</p>
+            <p>No items yet.</p>
+            <p>Tap <strong>+</strong> to add your first item!</p>
+        </div>
+
+    </main>
+
+    <!-- Floating Add Button -->
+    <button class="fab" onclick="openAddModal()" title="Add new item">+</button>
+
+    <!--
+    =====================================================
+    ADD / EDIT ITEM MODAL
+    Hidden by default. openAddModal() and openEditModal()
+    in app.js will show this.
+    =====================================================
+    -->
+    <div id="item-modal" class="modal hidden" role="dialog">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h2 id="modal-title">Add Item</h2>
+                <button class="close-btn" onclick="closeModal()">✕</button>
+            </div>
+
+            <form id="item-form" onsubmit="handleFormSubmit(event)" novalidate>
+
+                <!-- Stores the ID when editing an existing item -->
+                <input type="hidden" id="item-id">
+
+                <!-- Photo -->
+                <div class="form-group">
+                    <label>Photo <span class="optional">(optional)</span></label>
+                    <div class="photo-preview" id="photo-preview">
+                        <span class="photo-placeholder">📷 No photo</span>
+                    </div>
+                    <div class="photo-actions">
+                        <button type="button" class="btn-secondary" onclick="openCamera()">📷 Camera</button>
+                        <button type="button" class="btn-secondary" onclick="openFilePicker()">🖼 Upload</button>
+                        <button type="button" class="btn-danger-sm" id="remove-photo-btn" onclick="removePhoto()" style="display:none">Remove</button>
+                    </div>
+                    <input type="file" id="file-input" accept="image/*" style="display:none" onchange="handleFileUpload(event)">
+                </div>
+
+                <!-- Name -->
+                <div class="form-group">
+                    <label for="item-name">Item Name <span class="required">*</span></label>
+                    <input type="text" id="item-name" placeholder="e.g. Blue Pens, Laptop Charger…" required>
+                </div>
+
+                <!-- Quantity -->
+                <div class="form-group">
+                    <label for="item-quantity">Quantity <span class="required">*</span></label>
+                    <div class="quantity-control">
+                        <button type="button" class="qty-btn" onclick="changeQuantity(-1)">−</button>
+                        <input type="number" id="item-quantity" value="1" min="0" required>
+                        <button type="button" class="qty-btn" onclick="changeQuantity(1)">+</button>
+                    </div>
+                </div>
+
+                <!-- Low Stock Threshold -->
+                <div class="form-group">
+                    <label for="item-threshold">Alert When Below <span class="required">*</span></label>
+                    <input type="number" id="item-threshold" value="5" min="0">
+                    <small>Get a notification when quantity drops to this number or below</small>
+                </div>
+
+                <!-- Category -->
+                <div class="form-group">
+                    <label for="item-category">Category</label>
+                    <select id="item-category">
+                        <option value="Other">📦 Other</option>
+                        <option value="Electronics">💻 Electronics</option>
+                        <option value="Stationery">✏️ Stationery</option>
+                        <option value="Furniture">🪑 Furniture</option>
+                        <option value="Kitchen">☕ Kitchen</option>
+                        <option value="Cleaning">🧹 Cleaning</option>
+                    </select>
+                </div>
+
+                <!-- Location -->
+                <div class="form-group">
+                    <label for="item-location">Location</label>
+                    <input type="text" id="item-location" placeholder="e.g. Shelf A, Storage Room…">
+                    <button type="button" class="btn-secondary btn-sm" onclick="getGPSLocation()">📍 Use GPS</button>
+                </div>
+
+                <!-- Notes -->
+                <div class="form-group">
+                    <label for="item-notes">Notes</label>
+                    <textarea id="item-notes" placeholder="Brand, supplier, extra details…" rows="2"></textarea>
+                </div>
+
+                <!-- Actions -->
+                <div class="form-actions">
+                    <button type="button" class="btn-secondary" onclick="closeModal()">Cancel</button>
+                    <button type="submit" class="btn-primary">Save Item</button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <!--
+    =====================================================
+    CAMERA MODAL
+    =====================================================
+    -->
+    <div id="camera-modal" class="modal hidden" role="dialog">
+        <div class="modal-content camera-modal-content">
+
+            <div class="modal-header">
+                <h2>Take Photo</h2>
+                <button class="close-btn" onclick="closeCamera()">✕</button>
+            </div>
+
+            <div class="camera-container">
+                <!-- Live camera feed will be attached here by openCamera() in app.js -->
+                <video id="camera-video" autoplay playsinline muted></video>
+                <div class="camera-controls">
+                    <button class="capture-btn" onclick="capturePhoto()">📷 Capture</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Toast message (in-app notification shown at bottom of screen) -->
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <script src="app.js"></script>
+
+</body>
+</html>

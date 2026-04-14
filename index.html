@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- viewport: makes layout fit mobile screens correctly -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- theme-color: colors the browser address bar on Android -->
+    <meta name="theme-color" content="#2196F3">
+    <meta name="description" content="Track your office inventory — works offline">
+
+    <!-- PWA Manifest link — tells the browser this is an installable app -->
+    <link rel="manifest" href="manifest.json">
+
+    <!-- Favicon (the small icon shown in browser tabs) -->
+    <link rel="icon" href="icons/icon-192.png" type="image/png">
+
+    <!-- iOS / Safari specific tags (Safari ignores the manifest for some things) -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Inventory">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+
+    <title>Office Inventory Manager</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- =====================================================
+         INSTALL BANNER
+         Hidden by default. JavaScript shows it when the
+         browser fires the "beforeinstallprompt" event.
+         ===================================================== -->
+    <div id="install-banner" class="install-banner hidden" role="banner">
+        <div class="install-banner-content">
+            <span class="banner-icon" aria-hidden="true">📦</span>
+            <div class="banner-text">
+                <strong>Install App</strong>
+                <small>Add to home screen for quick offline access</small>
+            </div>
+        </div>
+        <div class="banner-actions">
+            <button id="install-btn" class="btn-install">Install</button>
+            <button id="dismiss-install-btn" class="btn-banner-close" aria-label="Dismiss">✕</button>
+        </div>
+    </div>
+
+    <!-- =====================================================
+         NOTIFICATION PERMISSION BANNER
+         Shown after 2 seconds if permission hasn't been asked.
+         ===================================================== -->
+    <div id="notify-banner" class="notify-banner hidden" role="banner">
+        <span>🔔 Enable alerts for low stock notifications</span>
+        <button id="enable-notify-btn" class="btn-enable-notify">Enable</button>
+        <button id="dismiss-notify-btn" class="btn-banner-close" aria-label="Dismiss">✕</button>
+    </div>
+
+    <!-- =====================================================
+         APP HEADER
+         ===================================================== -->
+    <header class="app-header">
+        <h1>📦 Inventory</h1>
+        <button id="check-stock-btn" class="icon-btn" title="Check low stock & notify" aria-label="Check low stock">
+            🔔
+        </button>
+    </header>
+
+    <!-- =====================================================
+         MAIN CONTENT AREA
+         ===================================================== -->
+    <main class="main-content">
+
+        <!-- Search & Category Filter -->
+        <div class="search-bar">
+            <input
+                type="search"
+                id="search-input"
+                placeholder="🔍 Search items…"
+                aria-label="Search inventory"
+                oninput="handleSearch()"
+            >
+            <select id="category-filter" aria-label="Filter by category" onchange="handleSearch()">
+                <option value="">All</option>
+                <option value="Electronics">💻 Electronics</option>
+                <option value="Stationery">✏️ Stationery</option>
+                <option value="Furniture">🪑 Furniture</option>
+                <option value="Kitchen">☕ Kitchen</option>
+                <option value="Cleaning">🧹 Cleaning</option>
+                <option value="Other">📦 Other</option>
+            </select>
+        </div>
+
+        <!-- Summary Stats (filled by JS) -->
+        <div id="stats-bar" class="stats-bar" aria-live="polite"></div>
+
+        <!-- Item Cards Grid (filled by JS) -->
+        <div id="items-container" class="items-grid" role="list"></div>
+
+        <!-- Shown when there are no items to display -->
+        <div id="empty-state" class="empty-state hidden" aria-live="polite">
+            <p>📭</p>
+            <p>No items yet.</p>
+            <p>Tap the <strong>+</strong> button to add your first item!</p>
+        </div>
+
+    </main>
+
+    <!-- =====================================================
+         FLOATING ADD BUTTON
+         ===================================================== -->
+    <button class="fab" id="add-btn" onclick="openAddModal()" aria-label="Add new item" title="Add new item">
+        +
+    </button>
+
+    <!-- =====================================================
+         ADD / EDIT ITEM MODAL
+         Hidden by default. Shown by openAddModal() / openEditModal()
+         ===================================================== -->
+    <div id="item-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h2 id="modal-title">Add Item</h2>
+                <button class="close-btn" onclick="closeModal()" aria-label="Close">✕</button>
+            </div>
+
+            <form id="item-form" onsubmit="handleFormSubmit(event)" novalidate>
+
+                <!-- Hidden: stores the ID when editing an existing item -->
+                <input type="hidden" id="item-id">
+
+                <!-- ── Photo Section ── -->
+                <div class="form-group">
+                    <label>Photo <span class="optional">(optional)</span></label>
+                    <div class="photo-preview" id="photo-preview" aria-label="Photo preview">
+                        <span class="photo-placeholder">📷 No photo</span>
+                    </div>
+                    <div class="photo-actions">
+                        <button type="button" class="btn-secondary" onclick="openCamera()">📷 Camera</button>
+                        <button type="button" class="btn-secondary" onclick="openFilePicker()">🖼 Upload</button>
+                        <button type="button" class="btn-danger-sm" id="remove-photo-btn" onclick="removePhoto()" style="display:none">Remove</button>
+                    </div>
+                    <!-- Hidden file input triggered by "Upload" button -->
+                    <input type="file" id="file-input" accept="image/*" style="display:none" onchange="handleFileUpload(event)">
+                </div>
+
+                <!-- ── Item Name ── -->
+                <div class="form-group">
+                    <label for="item-name">Item Name <span class="required">*</span></label>
+                    <input type="text" id="item-name" placeholder="e.g. Blue Pens, Laptop Charger…" required>
+                </div>
+
+                <!-- ── Quantity ── -->
+                <div class="form-group">
+                    <label for="item-quantity">Quantity <span class="required">*</span></label>
+                    <div class="quantity-control">
+                        <button type="button" class="qty-btn" onclick="changeQuantity(-1)" aria-label="Decrease">−</button>
+                        <input type="number" id="item-quantity" value="1" min="0" required aria-label="Quantity">
+                        <button type="button" class="qty-btn" onclick="changeQuantity(1)" aria-label="Increase">+</button>
+                    </div>
+                </div>
+
+                <!-- ── Low Stock Threshold ── -->
+                <div class="form-group">
+                    <label for="item-threshold">Alert When Below <span class="required">*</span></label>
+                    <input type="number" id="item-threshold" value="5" min="0">
+                    <small>You will get a notification when quantity drops to this number or below</small>
+                </div>
+
+                <!-- ── Category ── -->
+                <div class="form-group">
+                    <label for="item-category">Category</label>
+                    <select id="item-category">
+                        <option value="Other">📦 Other</option>
+                        <option value="Electronics">💻 Electronics</option>
+                        <option value="Stationery">✏️ Stationery</option>
+                        <option value="Furniture">🪑 Furniture</option>
+                        <option value="Kitchen">☕ Kitchen</option>
+                        <option value="Cleaning">🧹 Cleaning</option>
+                    </select>
+                </div>
+
+                <!-- ── Location ── -->
+                <div class="form-group">
+                    <label for="item-location">Location</label>
+                    <input type="text" id="item-location" placeholder="e.g. Shelf A, Storage Room…">
+                    <button type="button" class="btn-secondary btn-sm" onclick="getGPSLocation()">
+                        📍 Use GPS Location
+                    </button>
+                </div>
+
+                <!-- ── Notes ── -->
+                <div class="form-group">
+                    <label for="item-notes">Notes</label>
+                    <textarea id="item-notes" placeholder="Brand, supplier, extra details…" rows="2"></textarea>
+                </div>
+
+                <!-- ── Form Buttons ── -->
+                <div class="form-actions">
+                    <button type="button" class="btn-secondary" onclick="closeModal()">Cancel</button>
+                    <button type="submit" class="btn-primary" id="save-btn">Save Item</button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <!-- =====================================================
+         CAMERA MODAL
+         ===================================================== -->
+    <div id="camera-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Camera">
+        <div class="modal-content camera-modal-content">
+
+            <div class="modal-header">
+                <h2>Take Photo</h2>
+                <button class="close-btn" onclick="closeCamera()" aria-label="Close camera">✕</button>
+            </div>
+
+            <div class="camera-container">
+                <!-- Live video feed from the device camera -->
+                <video id="camera-video" autoplay playsinline muted aria-label="Camera preview"></video>
+                <div class="camera-controls">
+                    <button class="capture-btn" onclick="capturePhoto()">📷 Capture</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- =====================================================
+         TOAST (in-app message) — shown briefly at the bottom
+         ===================================================== -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Load the main app logic last so the HTML is ready first -->
+    <script src="app.js"></script>
+
+</body>
+</html>
